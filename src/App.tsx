@@ -26,6 +26,7 @@ import { LoginModal } from './components/LoginModal';
 import { UserManagementView } from './components/UserManagementView';
 import { GeminiSiteAssistant } from './components/GeminiSiteAssistant';
 import { TaxComplianceView } from './components/TaxComplianceView';
+import { TrackingView } from './components/TrackingView';
 import { LandingLoginPortal } from './components/LandingLoginPortal';
 import { ModulesPortalView } from './components/ModulesPortalView';
 import { UserLogoutPage } from './components/UserLogoutPage';
@@ -167,6 +168,10 @@ const MainAppContent: React.FC = () => {
           <GanttTimeline
             onSelectTask={(task) => setSelectedTask(task)}
           />
+        )}
+
+        {activeTab === 'tracking' && (
+          <TrackingView />
         )}
 
         {activeTab === 'daily_logs' && (

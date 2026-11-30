@@ -202,6 +202,10 @@ interface ProjectContextType {
   setActiveProjectId: (id: string) => void;
   setActiveTab: (tab: ActiveTab) => void;
   setTaxSection: (section: TaxSection) => void;
+  // "Add Tax" CTA: portal button asks the Tax view to open the new-invoice form.
+  openNewTaxInvoice: boolean;
+  requestNewTaxInvoice: () => void;
+  clearNewTaxInvoiceRequest: () => void;
   setManpowerSection: (section: ManpowerSection) => void;
   setLanguage: (lang: Language) => void;
   setSearchQuery: (query: string) => void;
@@ -480,6 +484,10 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [activeProjectId, setActiveProjectId] = useState<string>('all');
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [taxSection, setTaxSection] = useState<TaxSection>('invoices');
+  // "Add Tax" CTA signal: set by the portal, consumed by the Tax view.
+  const [openNewTaxInvoice, setOpenNewTaxInvoice] = useState<boolean>(false);
+  const requestNewTaxInvoice = () => setOpenNewTaxInvoice(true);
+  const clearNewTaxInvoiceRequest = () => setOpenNewTaxInvoice(false);
   const [manpowerSection, setManpowerSection] = useState<ManpowerSection>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [phaseFilter, setPhaseFilter] = useState<string>('all');
@@ -1753,6 +1761,9 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setActiveProjectId,
         setActiveTab,
         setTaxSection,
+        openNewTaxInvoice,
+        requestNewTaxInvoice,
+        clearNewTaxInvoiceRequest,
         setManpowerSection,
         setLanguage,
         setSearchQuery,

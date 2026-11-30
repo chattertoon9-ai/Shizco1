@@ -25,7 +25,8 @@ import {
   BookOpen,
   Calculator,
   UserPlus,
-  KeyRound
+  KeyRound,
+  Plus
 } from 'lucide-react';
 
 interface GroupSubItem {
@@ -35,6 +36,10 @@ interface GroupSubItem {
   icon: React.ElementType;
   taxSection?: TaxSection;
   manpowerSection?: ManpowerSection;
+  // Only shown to users who can manage tax (Owner / Manager with the right).
+  requiresTax?: boolean;
+  // Opens the Tax view with the new-invoice form already open.
+  openNewTaxInvoice?: boolean;
 }
 
 interface GroupCard {
@@ -54,8 +59,28 @@ interface GroupCard {
   items: GroupSubItem[];
 }
 
-// Six main groups — every old module lives one click inside its group.
-// GitHub Guide is intentionally NOT shown here (file kept, link removed).
+// CTA button series (Fayaz, 2026-11-29) — exact order on the portal:
+// 1 Executive · 2 Tracking · 3 Project · 4 Invoice · 5 HR · 6 FBR · 7 User Rights.
+// Tracking opens the RFQ / Invoice / Project tracking tab.
+interface CtaButton {
+  id: ActiveTab;
+  labelEn: string;
+  labelUr: string;
+  icon: React.ElementType;
+  taxSection?: TaxSection;
+  manpowerSection?: ManpowerSection;
+  adminOnly?: boolean;
+}
+
+const CTA_STRIP: CtaButton[] = [
+  { id: 'overview', labelEn: 'Executive', labelUr: 'ایگزیکٹو', icon: BarChart3 },
+  { id: 'tracking', labelEn: 'Tracking', labelUr: 'ٹریکنگ', icon: CalendarRange },
+  { id: 'projects', labelEn: 'Project', labelUr: 'پروجیکٹ', icon: Briefcase },
+  { id: 'invoices_rfq', labelEn: 'Invoice', labelUr: 'انوائس', icon: Receipt, taxSection: 'invoices' },
+  { id: 'manpower', labelEn: 'HR', labelUr: 'ایچ آر', icon: HardHat, manpowerSection: 'all' },
+  { id: 'tax_compliance', labelEn: 'FBR', labelUr: 'ایف بی آر', icon: Scale, taxSection: 'calculator' },
+  { id: 'users', labelEn: 'User Rights', labelUr: 'صارفین کے حقوق', icon: KeyRound, adminOnly: true }
+];
 const GROUPS: GroupCard[] = [
   {
     key: 'hr',
@@ -141,6 +166,7 @@ const GROUPS: GroupCard[] = [
     defaultTab: 'tax_compliance',
     defaultTaxSection: 'calculator',
     items: [
+      { id: 'tax_compliance', labelEn: 'Add Tax', labelUr: 'ٹیکس شامل کریں', icon: Plus, taxSection: 'invoices', requiresTax: true, openNewTaxInvoice: true },
       { id: 'tax_compliance', labelEn: 'Taxes', labelUr: 'ٹیکسز', icon: Calculator, taxSection: 'calculator' }
     ]
   },
@@ -168,6 +194,8 @@ export const ModulesPortalView: React.FC = () => {
     setActiveTab,
     setTaxSection,
     setManpowerSection,
+    requestNewTaxInvoice,
+    hasPermission,
     language,
     projects,
     tasks,
@@ -184,12 +212,17 @@ export const ModulesPortalView: React.FC = () => {
   const goTo = (
     tab: ActiveTab,
     taxSection?: TaxSection,
-    manpowerSection?: ManpowerSection
+    manpowerSection?: ManpowerSection,
+    openNewTaxInvoice?: boolean
   ) => {
     if (taxSection) setTaxSection(taxSection);
     if (manpowerSection) setManpowerSection(manpowerSection);
+    if (openNewTaxInvoice) requestNewTaxInvoice();
     setActiveTab(tab);
   };
+
+  // Owner / Manager with tax rights (admin, or canManageTax) see the Add Tax CTA.
+  const canManageTax = isAdmin || hasPermission('canManageTax') || isDemoMode;
 
   const visibleGroups = GROUPS.filter(group => !group.adminOnly || isAdmin || isDemoMode);
 
@@ -270,19 +303,23 @@ export const ModulesPortalView: React.FC = () => {
           </div>
         </div>
 
-        {/* Quick Group Pills: tap a group to open its main view */}
+        {/* CTA Buttons — Fayaz series: 1 Executive · 2 Tracking · 3 Project · 4 Invoice · 5 HR · 6 FBR · 7 User Rights */}
         <div className="mt-5 pt-4 border-t border-slate-200">
           <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
-            {visibleGroups.map((group) => {
-              const Icon = group.icon;
+            {CTA_STRIP.filter((cta) => !cta.adminOnly || isAdmin || isDemoMode).map((cta) => {
+              const Icon = cta.icon;
+              const num = CTA_STRIP.indexOf(cta) + 1;
               return (
                 <button
-                  key={group.key}
-                  onClick={() => goTo(group.defaultTab, group.defaultTaxSection, group.defaultManpowerSection)}
+                  key={cta.id + '-' + cta.labelEn}
+                  onClick={() => goTo(cta.id, cta.taxSection, cta.manpowerSection)}
                   className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer shrink-0 border bg-white hover:bg-blue-600 hover:text-white hover:border-blue-600 text-slate-700 border-slate-200 shadow-sm"
                 >
+                  <span className="w-5 h-5 rounded-full bg-blue-600 text-white text-[10px] font-extrabold flex items-center justify-center shrink-0">
+                    {num}
+                  </span>
                   <Icon className="w-3.5 h-3.5" />
-                  <span>{language === 'ur' ? group.titleUr.split('—')[0].trim() : group.titleEn.split('—')[0].trim()}</span>
+                  <span>{language === 'ur' ? cta.labelUr : cta.labelEn}</span>
                 </button>
               );
             })}
@@ -461,12 +498,12 @@ export const ModulesPortalView: React.FC = () => {
 
                   {/* Sub-items: tap one to open that exact section */}
                   <div className="flex flex-wrap gap-1.5 mt-4">
-                    {group.items.map((item) => {
+                    {group.items.filter((item) => !item.requiresTax || canManageTax).map((item) => {
                       const ItemIcon = item.icon;
                       return (
                         <button
                           key={`${item.id}-${item.labelEn}`}
-                          onClick={() => goTo(item.id, item.taxSection, item.manpowerSection)}
+                          onClick={() => goTo(item.id, item.taxSection, item.manpowerSection, item.openNewTaxInvoice)}
                           className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 hover:border-blue-200 transition cursor-pointer"
                         >
                           <ItemIcon className="w-3.5 h-3.5" />

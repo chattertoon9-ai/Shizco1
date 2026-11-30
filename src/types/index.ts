@@ -280,6 +280,7 @@ export type ActiveTab =
   | 'invoices_rfq'
   | 'overview' 
   | 'gantt' 
+  | 'tracking'
   | 'daily_logs' 
   | 'materials' 
   | 'snags' 

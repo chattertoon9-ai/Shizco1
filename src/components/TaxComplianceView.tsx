@@ -66,7 +66,9 @@ export const TaxComplianceView: React.FC = () => {
     deleteRFQ,
     setIsLoginModalOpen,
     taxSection: activeSubTab,
-    setTaxSection: setActiveSubTab
+    setTaxSection: setActiveSubTab,
+    openNewTaxInvoice,
+    clearNewTaxInvoiceRequest
   } = useProject();
 
   const t = translations[language];
@@ -76,6 +78,16 @@ export const TaxComplianceView: React.FC = () => {
 
   // Modals state
   const [isNewInvoiceOpen, setIsNewInvoiceOpen] = useState(false);
+
+  // "Add Tax" CTA from the portal (Owner / Manager): open the new tax
+  // invoice form directly when the request arrives.
+  useEffect(() => {
+    if (openNewTaxInvoice) {
+      setActiveSubTab('invoices');
+      setIsNewInvoiceOpen(true);
+      clearNewTaxInvoiceRequest();
+    }
+  }, [openNewTaxInvoice]);
   const [isNewRFQOpen, setIsNewRFQOpen] = useState(false);
   const [editingRfq, setEditingRfq] = useState<RFQDocument | null>(null);
   const [selectedInvoiceForPrint, setSelectedInvoiceForPrint] = useState<TaxInvoice | null>(null);
@@ -1300,9 +1312,9 @@ export const TaxComplianceView: React.FC = () => {
 
       {/* MODAL 1: GENERATE NEW TAX INVOICE */}
       {isNewInvoiceOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs animate-fadeIn overflow-y-auto">
-          <div className="bg-slate-900 border border-blue-800/50 rounded-2xl w-full max-w-xl shadow-2xl p-5 text-slate-100 my-8">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+        <div className="fixed inset-0 z-50 flex items-start justify-center p-4 bg-black/80 backdrop-blur-xs animate-fadeIn overflow-y-auto">
+          <div className="bg-slate-900 border border-blue-800/50 rounded-2xl w-full min-w-0 max-w-xl shadow-2xl p-5 text-slate-100 my-8">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
               <h3 className="text-base font-bold text-white flex items-center gap-2">
                 <Receipt className="w-5 h-5 text-blue-400" />
                 <span>Generate Official FBR / SRB Tax Invoice</span>
@@ -1538,7 +1550,7 @@ export const TaxComplianceView: React.FC = () => {
                       </select>
                     </div>
 
-                    <div className="grid grid-cols-4 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       <div>
                         <label className="text-[10px] text-slate-500 block">Quantity</label>
                         <input
