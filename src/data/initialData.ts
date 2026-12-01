@@ -942,11 +942,11 @@ export const INITIAL_TAX_INVOICES: TaxInvoice[] = [
         totalAmount: 4500000,
         fbrGstRate: 0,
         fbrGstAmount: 0,
-        srbSstRate: 13,
-        srbSstAmount: 585000,
+        srbSstRate: 0,
+        srbSstAmount: 0,
         whtRate: 7.5,
         whtAmount: 337500,
-        netAmount: 4747500
+        netAmount: 4162500
       },
       {
         id: 'item-02',
@@ -967,10 +967,10 @@ export const INITIAL_TAX_INVOICES: TaxInvoice[] = [
     ],
     subtotal: 9800000,
     totalFbrGst: 954000,
-    totalSrbSst: 585000,
+    totalSrbSst: 0,
     totalWhtDeduction: 576000,
-    grandTotal: 11339000,
-    netPayable: 10763000
+    grandTotal: 10754000,
+    netPayable: 10178000
   },
   {
     id: 'inv-02',
@@ -998,11 +998,11 @@ export const INITIAL_TAX_INVOICES: TaxInvoice[] = [
         totalAmount: 684000,
         fbrGstRate: 0,
         fbrGstAmount: 0,
-        srbSstRate: 13,
-        srbSstAmount: 88920,
+        srbSstRate: 0,
+        srbSstAmount: 0,
         whtRate: 7.5,
         whtAmount: 51300,
-        netAmount: 721620
+        netAmount: 632700
       },
       {
         id: 'item-04',
@@ -1023,10 +1023,10 @@ export const INITIAL_TAX_INVOICES: TaxInvoice[] = [
     ],
     subtotal: 2660000,
     totalFbrGst: 355680,
-    totalSrbSst: 88920,
+    totalSrbSst: 0,
     totalWhtDeduction: 140220,
-    grandTotal: 3104600,
-    netPayable: 2964380
+    grandTotal: 3015680,
+    netPayable: 2875460
   }
 ];
 

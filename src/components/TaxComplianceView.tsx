@@ -92,6 +92,15 @@ export const TaxComplianceView: React.FC = () => {
   const [editingRfq, setEditingRfq] = useState<RFQDocument | null>(null);
   const [selectedInvoiceForPrint, setSelectedInvoiceForPrint] = useState<TaxInvoice | null>(null);
   const [selectedRFQForPrint, setSelectedRFQForPrint] = useState<RFQDocument | null>(null);
+  // Print format chooser — Invoice: Best / Original / Modern / Classic;
+  // RFQ: Best / Original / Modern. The chosen format is what prints
+  // (Fayaz, 2026-12-01: all 7 sample formats added to the app).
+  const [invoicePrintFormat, setInvoicePrintFormat] = useState<'best' | 'original' | 'modern' | 'classic'>('best');
+  const [rfqPrintFormat, setRfqPrintFormat] = useState<'best' | 'original' | 'modern'>('best');
+  // Print helpers: linked project + RFQ total for the chosen document.
+  const printInvoiceProject = selectedInvoiceForPrint ? projects.find((p) => p.id === selectedInvoiceForPrint.projectId) : undefined;
+  const printRfqProject = selectedRFQForPrint ? projects.find((p) => p.id === selectedRFQForPrint.projectId) : undefined;
+  const printRfqTotal = selectedRFQForPrint ? selectedRFQForPrint.lineItems.reduce((s, l) => s + l.quantity * l.estimatedRate, 0) : 0;
   const [selectedRFQForQuotes, setSelectedRFQForQuotes] = useState<RFQDocument | null>(null);
   const [isAddQuoteModalOpen, setIsAddQuoteModalOpen] = useState(false);
 
@@ -273,6 +282,17 @@ export const TaxComplianceView: React.FC = () => {
     };
   });
 
+  // '2026-10-25' -> '25 Oct 2026' (Best / Modern / Classic print formats).
+  const formatPrintDate = (iso: string) => {
+    const [y, m, d] = iso.split('-').map(Number);
+    if (!y || !m || !d) return iso;
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return `${d} ${months[m - 1]} ${y}`;
+  };
+  // RFQ terms string -> numbered sentences (the record stores one string).
+  const splitTerms = (terms: string) =>
+    terms.split(/(?<=\.)\s+/).map((t) => t.trim()).filter(Boolean);
+
   // Helper calculation for live invoice item
   const calculateInvoiceTotals = (items: typeof invItems) => {
     let subtotal = 0;
@@ -288,14 +308,16 @@ export const TaxComplianceView: React.FC = () => {
       let fbrGstAmount = (lineTotal * fbrGstRate) / 100;
       totalFbrGst += fbrGstAmount;
 
-      let srbSstRate = item.itemType === 'services' ? 13 : 0;
-      let srbSstAmount = (lineTotal * srbSstRate) / 100;
+      // Single-tax rule (Fayaz, 2026-12-01): only FBR GST 18% on invoices —
+      // SRB SST 13% is removed, so services lines carry no sales tax.
+      let srbSstRate = 0;
+      let srbSstAmount = 0;
       totalSrbSst += srbSstAmount;
 
       let whtAmount = (lineTotal * item.whtRate) / 100;
       totalWht += whtAmount;
 
-      let net = (lineTotal + fbrGstAmount + srbSstAmount) - whtAmount;
+      let net = (lineTotal + fbrGstAmount) - whtAmount;
 
       return {
         id: `item-${idx}-${Date.now()}`,
@@ -315,7 +337,7 @@ export const TaxComplianceView: React.FC = () => {
       };
     });
 
-    const grandTotal = subtotal + totalFbrGst + totalSrbSst;
+    const grandTotal = subtotal + totalFbrGst;
     const netPayable = grandTotal - totalWht;
 
     return {
@@ -1546,7 +1568,7 @@ export const TaxComplianceView: React.FC = () => {
                         className="bg-slate-900 border border-slate-700 rounded p-1.5 text-white text-xs"
                       >
                         <option value="goods">Goods (FBR 18% GST, 4.5% WHT)</option>
-                        <option value="services">Services (SRB 13% SST, 7.5% WHT)</option>
+                        <option value="services">Services (7.5% WHT)</option>
                       </select>
                     </div>
 
@@ -1656,6 +1678,19 @@ export const TaxComplianceView: React.FC = () => {
                 Official Tax Invoice Document (A4)
               </span>
               <div className="flex items-center gap-2">
+                {/* Print format chooser — the chosen format is what prints */}
+                <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
+                  <span className="px-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-500">Format:</span>
+                  {(['best', 'original', 'modern', 'classic'] as const).map((f) => (
+                    <button
+                      key={f}
+                      onClick={() => setInvoicePrintFormat(f)}
+                      className={`px-2.5 py-1 rounded-md text-xs font-semibold capitalize cursor-pointer ${invoicePrintFormat === f ? 'bg-blue-600 text-white shadow' : 'text-slate-600 hover:bg-slate-200'}`}
+                    >
+                      {f}
+                    </button>
+                  ))}
+                </div>
                 <button
                   onClick={() => window.print()}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold shadow hover:bg-blue-700 cursor-pointer"
@@ -1672,7 +1707,8 @@ export const TaxComplianceView: React.FC = () => {
               </div>
             </div>
 
-            {/* Printable Invoice — SALES TAX INVOICE layout */}
+            {/* Printable Invoice — ORIGINAL format (as printed today) */}
+            {invoicePrintFormat === 'original' && (
             <div className="pt-2">
               <h2 className="text-center text-2xl font-bold italic tracking-wide text-black">
                 SALES TAX INVOICE
@@ -1800,8 +1836,8 @@ export const TaxComplianceView: React.FC = () => {
                     </tr>
                     <tr>
                       <td className="border border-black px-2 py-1" colSpan={2} />
-                      <td className="border border-black px-2 py-1 text-right text-[11px]">GST</td>
-                      <td className="border border-black px-2 py-1 text-right font-mono">{(selectedInvoiceForPrint.totalFbrGst + selectedInvoiceForPrint.totalSrbSst).toLocaleString()}</td>
+                      <td className="border border-black px-2 py-1 text-right text-[11px]">FBR GST 18%</td>
+                      <td className="border border-black px-2 py-1 text-right font-mono">{selectedInvoiceForPrint.totalFbrGst.toLocaleString()}</td>
                     </tr>
                     <tr>
                       <td className="border border-black px-2 py-1" colSpan={2} />
@@ -1848,6 +1884,340 @@ export const TaxComplianceView: React.FC = () => {
                 </div>
               </div>
             </div>
+            )}
+
+            {/* Printable Invoice — BEST format (teal header, item-wise tax) */}
+            {invoicePrintFormat === 'best' && (
+            <div className="pt-2 text-[13.5px] leading-[1.45]">
+              <div className="flex flex-wrap justify-between gap-5 border-b-[3px] border-[#0e5a6d] pb-4">
+                <div>
+                  <p className="m-0 text-[1.5rem] font-extrabold leading-tight text-[#0e5a6d]">AL ASAD CONSTRUCTORS (PVT) LTD</p>
+                  <p className="mt-0.5 text-[0.78rem] uppercase tracking-[0.14em] text-slate-500">Design | Execute | Deliver</p>
+                  <p className="mt-2 text-[0.82rem] leading-[1.55] text-slate-500">
+                    {COMPANY_TAX_PROFILE.registeredAddress}
+                    <br />
+                    Email: info@alasadconstructors.com &nbsp;|&nbsp; Web: alasadconstructors.com &nbsp;|&nbsp; Phone: {selectedInvoiceForPrint.companyPhone || '0333-0332723'}
+                    <br />
+                    NTN: {COMPANY_TAX_PROFILE.ntn} &nbsp;|&nbsp; STRN: {COMPANY_TAX_PROFILE.strn} &nbsp;|&nbsp; SRB: {COMPANY_TAX_PROFILE.srb} &nbsp;|&nbsp; PEC: {COMPANY_TAX_PROFILE.pecNumber}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="m-0 text-[1.9rem] font-extrabold leading-none tracking-[0.06em]">TAX INVOICE</p>
+                  <div className="mt-2.5 space-y-0.5 text-[0.82rem]">
+                    <div className="flex justify-end gap-3.5"><span className="text-slate-500">Invoice No.</span><span className="font-bold">{selectedInvoiceForPrint.invoiceNumber}</span></div>
+                    <div className="flex justify-end gap-3.5"><span className="text-slate-500">Invoice Date</span><span className="font-bold">{formatPrintDate(selectedInvoiceForPrint.date)}</span></div>
+                    <div className="flex justify-end gap-3.5"><span className="text-slate-500">Due Date</span><span className="font-bold">{formatPrintDate(selectedInvoiceForPrint.dueDate)}</span></div>
+                    <div className="flex justify-end gap-3.5"><span className="text-slate-500">Ref. RFQ No.</span><span className="font-bold">{selectedInvoiceForPrint.rfqRef || '—'}</span></div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-5 flex flex-wrap gap-6">
+                <div className="min-w-[260px] flex-1">
+                  <h3 className="m-0 mb-1.5 text-[0.72rem] font-semibold uppercase tracking-[0.13em] text-[#0e5a6d]">Bill To</h3>
+                  <p className="m-0 text-[0.98rem] font-bold">{selectedInvoiceForPrint.clientOrVendorName}</p>
+                  <p className="my-0.5 text-[0.86rem] text-slate-500"><b className="font-semibold text-slate-900">Address:</b> {selectedInvoiceForPrint.customerAddress || '—'}</p>
+                  <p className="my-0.5 text-[0.86rem] text-slate-500"><b className="font-semibold text-slate-900">Phone:</b> {selectedInvoiceForPrint.customerPhone || '—'}</p>
+                  <p className="my-0.5 text-[0.86rem] text-slate-500"><b className="font-semibold text-slate-900">NTN:</b> {selectedInvoiceForPrint.clientNtn}</p>
+                  <p className="my-0.5 text-[0.86rem] text-slate-500"><b className="font-semibold text-slate-900">STRN:</b> {selectedInvoiceForPrint.clientStrn || '—'}</p>
+                  <p className="my-0.5 text-[0.86rem] text-slate-500"><b className="font-semibold text-slate-900">SRB:</b> {selectedInvoiceForPrint.clientSrbNumber || '—'}</p>
+                </div>
+                <div className="min-w-[260px] flex-1">
+                  <h3 className="m-0 mb-1.5 text-[0.72rem] font-semibold uppercase tracking-[0.13em] text-[#0e5a6d]">Project / Site</h3>
+                  <p className="m-0 text-[0.98rem] font-bold">{printInvoiceProject ? `${printInvoiceProject.code} ${printInvoiceProject.name}` : '—'}</p>
+                  <p className="my-0.5 text-[0.86rem] text-slate-500">{printInvoiceProject?.location || '—'}</p>
+                  {selectedInvoiceForPrint.notes && (
+                    <p className="my-0.5 text-[0.86rem] text-slate-500"><b className="font-semibold text-slate-900">Reference:</b> {selectedInvoiceForPrint.notes}</p>
+                  )}
+                </div>
+              </div>
+
+              <table className="mt-4 w-full border-collapse text-[0.87rem]">
+                <thead>
+                  <tr className="bg-[#0e5a6d] text-white">
+                    <th className="w-[4%] px-2.5 py-2 text-left text-[0.8rem] font-semibold">#</th>
+                    <th className="w-[42%] px-2.5 py-2 text-left text-[0.8rem] font-semibold">Description of Work / Item</th>
+                    <th className="w-[9%] px-2.5 py-2 text-center text-[0.8rem] font-semibold">Unit</th>
+                    <th className="w-[11%] px-2.5 py-2 text-right text-[0.8rem] font-semibold">Qty</th>
+                    <th className="w-[15%] px-2.5 py-2 text-right text-[0.8rem] font-semibold">Rate (PKR)</th>
+                    <th className="w-[19%] px-2.5 py-2 text-right text-[0.8rem] font-semibold">Amount (PKR)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {selectedInvoiceForPrint.items.map((item, idx) => (
+                    <tr key={item.id} className="align-top">
+                      <td className="border-b border-slate-300 px-2.5 py-2">{idx + 1}</td>
+                      <td className="border-b border-slate-300 px-2.5 py-2">
+                        {item.description}
+                        {(() => {
+                          const bits: string[] = [];
+                          if (item.fbrGstAmount > 0) bits.push(`FBR GST @ ${item.fbrGstRate}%: ${item.fbrGstAmount.toLocaleString()}`);
+                          if (item.whtAmount > 0) bits.push(`WHT @ ${item.whtRate}%: ${item.whtAmount.toLocaleString()}`);
+                          return bits.length > 0 ? <span className="mt-0.5 block text-[0.78rem] text-slate-500">{bits.join('  |  ')}</span> : null;
+                        })()}
+                      </td>
+                      <td className="border-b border-slate-300 px-2.5 py-2 text-center">{item.unit}</td>
+                      <td className="border-b border-slate-300 px-2.5 py-2 text-right font-mono">{item.quantity}</td>
+                      <td className="border-b border-slate-300 px-2.5 py-2 text-right font-mono">{item.unitPrice.toLocaleString()}</td>
+                      <td className="border-b border-slate-300 px-2.5 py-2 text-right font-mono">{item.totalAmount.toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+              <div className="mt-1.5 flex justify-end">
+                <div className="w-[300px] text-[0.88rem]">
+                  <div className="flex justify-between px-2.5 py-1"><span>Subtotal</span><span className="font-semibold">{selectedInvoiceForPrint.subtotal.toLocaleString()}</span></div>
+                  <div className="flex justify-between px-2.5 py-1"><span>Add: FBR GST @ 18%</span><span className="font-semibold">{selectedInvoiceForPrint.totalFbrGst.toLocaleString()}</span></div>
+                  <div className="flex justify-between border-y-2 border-[#0e5a6d] px-2.5 py-1 text-[1rem] font-extrabold text-[#0e5a6d]"><span>Grand Total</span><span>{selectedInvoiceForPrint.grandTotal.toLocaleString()}</span></div>
+                  <div className="flex justify-between px-2.5 py-1"><span>Less: Withholding Tax (WHT)</span><span className="font-semibold">({selectedInvoiceForPrint.totalWhtDeduction.toLocaleString()})</span></div>
+                  <div className="flex justify-between border-y-2 border-[#0e5a6d] px-2.5 py-1 text-[1rem] font-extrabold text-[#0e5a6d]"><span>Net Payable (PKR)</span><span>{selectedInvoiceForPrint.netPayable.toLocaleString()}</span></div>
+                </div>
+              </div>
+
+              <div className="mt-3.5 rounded bg-[#e3eef1] px-3 py-2.5 text-[0.85rem]"><b className="text-[#0e5a6d]">Amount in words (Grand Total):</b> {amountInWordsPKR(selectedInvoiceForPrint.grandTotal)}</div>
+
+              <div className="mt-5 flex flex-wrap gap-7">
+                <div className="min-w-[280px] flex-1">
+                  <h3 className="m-0 mb-1.5 text-[0.72rem] font-semibold uppercase tracking-[0.13em] text-[#0e5a6d]">Payment Details — Bank (to be filled in)</h3>
+                  <p className="my-0.5 text-[0.85rem] text-slate-500"><b className="font-semibold text-slate-900">Bank:</b> ____________________________</p>
+                  <p className="my-0.5 text-[0.85rem] text-slate-500"><b className="font-semibold text-slate-900">Account Title:</b> ____________________________</p>
+                  <p className="my-0.5 text-[0.85rem] text-slate-500"><b className="font-semibold text-slate-900">Account No. / IBAN:</b> ____________________________</p>
+                </div>
+                <div className="min-w-[280px] flex-1">
+                  <h3 className="m-0 mb-1.5 text-[0.72rem] font-semibold uppercase tracking-[0.13em] text-[#0e5a6d]">Notes</h3>
+                  <ul className="m-1 ml-4 list-disc text-[0.85rem] text-slate-500">
+                    {selectedInvoiceForPrint.notes && <li className="my-0.5">Reference: {selectedInvoiceForPrint.notes}</li>}
+                    <li className="my-0.5">Withholding tax (WHT) is shown item-wise against each item above; the balance shown is the Net Payable after WHT.</li>
+                    <li className="my-0.5">Please quote Invoice No. {selectedInvoiceForPrint.invoiceNumber} in all payment correspondence.</li>
+                  </ul>
+                </div>
+              </div>
+
+              <div className="mt-10 flex flex-wrap gap-8 print-avoid-break">
+                <div className="min-w-[200px] flex-1">
+                  <div className="flex h-32 w-32 -rotate-9 flex-col items-center justify-center rounded-full border-[2.5px] border-[#0e5a6d] p-2 text-center text-[0.6rem] uppercase leading-[1.5] tracking-[0.08em] text-[#0e5a6d] opacity-75">
+                    <span>Al Asad</span><b className="text-[0.68rem]">Constructors</b><span>Karachi — Pakistan</span>
+                  </div>
+                </div>
+                <div className="min-w-[200px] flex-1"><div className="mt-11 border-t border-slate-900 pt-1.5 text-[0.8rem] text-slate-500">Prepared By — Accounts Department</div></div>
+                <div className="min-w-[200px] flex-1"><div className="mt-11 border-t border-slate-900 pt-1.5 text-[0.8rem] text-slate-500">Authorised Signatory — For Al Asad Constructors (Pvt) Ltd</div></div>
+              </div>
+
+              <p className="mt-7 border-t border-slate-300 pt-2.5 text-center text-[0.76rem] text-slate-500">Al Asad Constructors (Pvt) Ltd — Design | Execute | Deliver &nbsp;•&nbsp; Page 1 of 1</p>
+            </div>
+            )}
+
+            {/* Printable Invoice — MODERN format (minimal, light rules) */}
+            {invoicePrintFormat === 'modern' && (
+            <div className="px-3 pt-6 text-[13.5px] leading-[1.45] sm:px-5">
+              <div className="flex flex-wrap items-start justify-between gap-5">
+                <div>
+                  <p className="m-0 text-[0.95rem] font-bold tracking-[0.06em]">AL ASAD CONSTRUCTORS (PVT) LTD</p>
+                  <p className="mt-0.5 text-[0.8rem] text-slate-500">Design | Execute | Deliver — Karachi, Pakistan</p>
+                </div>
+                <div>
+                  <p className="m-0 text-right text-[2rem] font-light leading-[1.1]">Tax Invoice</p>
+                </div>
+              </div>
+
+              <div className="mt-6 flex flex-wrap gap-x-8 gap-y-3 border-y border-slate-300 py-3">
+                <div><span className="mb-0.5 block text-[0.68rem] uppercase tracking-[0.14em] text-slate-500">Invoice No.</span><b className="text-[0.92rem]">{selectedInvoiceForPrint.invoiceNumber}</b></div>
+                <div><span className="mb-0.5 block text-[0.68rem] uppercase tracking-[0.14em] text-slate-500">Invoice Date</span><b className="text-[0.92rem]">{formatPrintDate(selectedInvoiceForPrint.date)}</b></div>
+                <div><span className="mb-0.5 block text-[0.68rem] uppercase tracking-[0.14em] text-slate-500">Due Date</span><b className="text-[0.92rem]">{formatPrintDate(selectedInvoiceForPrint.dueDate)}</b></div>
+                <div><span className="mb-0.5 block text-[0.68rem] uppercase tracking-[0.14em] text-slate-500">Ref. RFQ No.</span><b className="text-[0.92rem]">{selectedInvoiceForPrint.rfqRef || '—'}</b></div>
+              </div>
+
+              <div className="mt-6 flex flex-wrap gap-7">
+                <div className="min-w-[260px] flex-1">
+                  <h3 className="m-0 mb-1.5 text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-slate-500">Bill To</h3>
+                  <p className="m-0 text-[0.98rem] font-bold">{selectedInvoiceForPrint.clientOrVendorName}</p>
+                  <p className="my-0.5 text-[0.86rem] text-slate-500">Address: {selectedInvoiceForPrint.customerAddress || '—'} &nbsp;·&nbsp; Phone: {selectedInvoiceForPrint.customerPhone || '—'}</p>
+                  <p className="my-0.5 text-[0.86rem] text-slate-500">NTN {selectedInvoiceForPrint.clientNtn} &nbsp;·&nbsp; STRN {selectedInvoiceForPrint.clientStrn || '—'} &nbsp;·&nbsp; SRB {selectedInvoiceForPrint.clientSrbNumber || '—'}</p>
+                </div>
+                <div className="min-w-[260px] flex-1">
+                  <h3 className="m-0 mb-1.5 text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-slate-500">Project / Site</h3>
+                  <p className="m-0 text-[0.98rem] font-bold">{printInvoiceProject ? `${printInvoiceProject.code} ${printInvoiceProject.name}` : '—'}</p>
+                  <p className="my-0.5 text-[0.86rem] text-slate-500">{printInvoiceProject?.location || '—'}</p>
+                  {selectedInvoiceForPrint.notes && <p className="my-0.5 text-[0.86rem] text-slate-500">Ref: {selectedInvoiceForPrint.notes}</p>}
+                </div>
+              </div>
+
+              <table className="mt-6 w-full border-collapse text-[0.88rem]">
+                <thead>
+                  <tr>
+                    <th className="w-[46%] border-b border-slate-900 px-2 pb-2 text-left text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-slate-500">Description</th>
+                    <th className="w-[11%] border-b border-slate-900 px-2 pb-2 text-center text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-slate-500">Unit</th>
+                    <th className="w-[9%] border-b border-slate-900 px-2 pb-2 text-right text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-slate-500">Qty</th>
+                    <th className="w-[15%] border-b border-slate-900 px-2 pb-2 text-right text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-slate-500">Rate (PKR)</th>
+                    <th className="w-[19%] border-b border-slate-900 px-2 pb-2 text-right text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-slate-500">Amount (PKR)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {selectedInvoiceForPrint.items.map((item) => (
+                    <tr key={item.id} className="align-top">
+                      <td className="border-b border-slate-300 px-2 py-2.5">
+                        {item.description}
+                        {(() => {
+                          const bits: string[] = [];
+                          if (item.fbrGstAmount > 0) bits.push(`FBR GST @ ${item.fbrGstRate}%: ${item.fbrGstAmount.toLocaleString()}`);
+                          if (item.whtAmount > 0) bits.push(`WHT @ ${item.whtRate}%: ${item.whtAmount.toLocaleString()}`);
+                          return bits.length > 0 ? <span className="mt-0.5 block text-[0.78rem] text-slate-500">{bits.join('  |  ')}</span> : null;
+                        })()}
+                      </td>
+                      <td className="border-b border-slate-300 px-2 py-2.5 text-center">{item.unit}</td>
+                      <td className="border-b border-slate-300 px-2 py-2.5 text-right font-mono">{item.quantity}</td>
+                      <td className="border-b border-slate-300 px-2 py-2.5 text-right font-mono">{item.unitPrice.toLocaleString()}</td>
+                      <td className="border-b border-slate-300 px-2 py-2.5 text-right font-mono">{item.totalAmount.toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+              <div className="mt-4 flex justify-end">
+                <div className="w-[290px] text-[0.9rem]">
+                  <div className="flex justify-between px-2 py-1"><span>Subtotal</span><span className="font-semibold">{selectedInvoiceForPrint.subtotal.toLocaleString()}</span></div>
+                  <div className="flex justify-between px-2 py-1"><span>Add: FBR GST @ 18%</span><span className="font-semibold">{selectedInvoiceForPrint.totalFbrGst.toLocaleString()}</span></div>
+                  <div className="flex justify-between px-2 py-1"><span>Less: Withholding Tax (WHT)</span><span className="font-semibold">({selectedInvoiceForPrint.totalWhtDeduction.toLocaleString()})</span></div>
+                  <div className="flex justify-between border-t border-slate-900 px-2 pb-1 pt-2 text-[1.05rem] font-extrabold"><span>Net Payable (PKR)</span><span>{selectedInvoiceForPrint.netPayable.toLocaleString()}</span></div>
+                </div>
+              </div>
+
+              <p className="mt-5 text-[0.88rem] italic text-slate-500"><b className="not-italic text-slate-900">Amount in words (Grand Total {selectedInvoiceForPrint.grandTotal.toLocaleString()}):</b> {amountInWordsPKR(selectedInvoiceForPrint.grandTotal)}</p>
+
+              <div className="mt-7 flex flex-wrap gap-7 border-t border-slate-300 pt-4 print-avoid-break">
+                <div className="min-w-[260px] flex-1 text-[0.84rem] text-slate-500">
+                  <b className="text-slate-900">Payment Details — Bank (to be filled in)</b><br />
+                  Bank: ____________________________<br />
+                  Account Title: ____________________________<br />
+                  Account No. / IBAN: ____________________________
+                </div>
+                <div className="min-w-[260px] flex-1 text-[0.84rem] text-slate-500">
+                  <b className="text-slate-900">Company</b><br />
+                  NTN: {COMPANY_TAX_PROFILE.ntn} &nbsp;·&nbsp; STRN: {COMPANY_TAX_PROFILE.strn} &nbsp;·&nbsp; SRB: {COMPANY_TAX_PROFILE.srb} &nbsp;·&nbsp; PEC: {COMPANY_TAX_PROFILE.pecNumber}<br />
+                  info@alasadconstructors.com &nbsp;·&nbsp; {selectedInvoiceForPrint.companyPhone || '0333-0332723'}<br />
+                  Please quote Invoice No. {selectedInvoiceForPrint.invoiceNumber} in all payment correspondence.
+                </div>
+              </div>
+
+              <div className="mt-10 max-w-60 border-t border-slate-900 pt-1.5 text-[0.78rem] text-slate-500 print-avoid-break">Authorised Signatory — For Al Asad Constructors (Pvt) Ltd</div>
+
+              <p className="mt-7 border-t border-slate-300 pt-2.5 text-center text-[0.76rem] text-slate-500">Al Asad Constructors (Pvt) Ltd — Design | Execute | Deliver &nbsp;•&nbsp; Page 1 of 1</p>
+            </div>
+            )}
+
+            {/* Printable Invoice — CLASSIC format (serif, double frame) */}
+            {invoicePrintFormat === 'classic' && (
+            <div className="pt-2 text-[13.5px] leading-[1.45]" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
+              <div className="border-[3px] border-double border-slate-900 p-4 sm:p-7">
+                <p className="m-0 text-center text-[1.45rem] font-bold tracking-[0.05em]">AL ASAD CONSTRUCTORS (PVT) LTD</p>
+                <p className="m-1 text-center text-[0.72rem] uppercase tracking-[0.22em] text-slate-500">Design | Execute | Deliver</p>
+                <p className="m-0 text-center text-[0.8rem] leading-[1.6] text-slate-500">
+                  {COMPANY_TAX_PROFILE.registeredAddress}<br />
+                  Email: info@alasadconstructors.com &nbsp;|&nbsp; Web: alasadconstructors.com &nbsp;|&nbsp; Phone: {selectedInvoiceForPrint.companyPhone || '0333-0332723'}<br />
+                  NTN: {COMPANY_TAX_PROFILE.ntn} &nbsp;|&nbsp; STRN: {COMPANY_TAX_PROFILE.strn} &nbsp;|&nbsp; SRB: {COMPANY_TAX_PROFILE.srb} &nbsp;|&nbsp; PEC: {COMPANY_TAX_PROFILE.pecNumber}
+                </p>
+                <h2 className="my-4 border-y border-slate-900 py-2 text-center text-[1.45rem] tracking-[0.3em]">TAX INVOICE</h2>
+
+                <div className="mt-3.5 grid grid-cols-2 sm:grid-cols-4">
+                  <div className="border border-slate-900 p-2 text-[0.88rem]"><span className="mb-0.5 block text-[0.64rem] uppercase tracking-[0.12em] text-slate-500">Invoice No.</span><b>{selectedInvoiceForPrint.invoiceNumber}</b></div>
+                  <div className="border border-slate-900 p-2 text-[0.88rem]"><span className="mb-0.5 block text-[0.64rem] uppercase tracking-[0.12em] text-slate-500">Invoice Date</span><b>{formatPrintDate(selectedInvoiceForPrint.date)}</b></div>
+                  <div className="border border-slate-900 p-2 text-[0.88rem]"><span className="mb-0.5 block text-[0.64rem] uppercase tracking-[0.12em] text-slate-500">Due Date</span><b>{formatPrintDate(selectedInvoiceForPrint.dueDate)}</b></div>
+                  <div className="border border-slate-900 p-2 text-[0.88rem]"><span className="mb-0.5 block text-[0.64rem] uppercase tracking-[0.12em] text-slate-500">Ref. RFQ No.</span><b>{selectedInvoiceForPrint.rfqRef || '—'}</b></div>
+                </div>
+
+                <div className="mt-3.5 flex flex-wrap border border-slate-900">
+                  <div className="min-w-[260px] flex-1 p-2.5">
+                    <h3 className="m-0 mb-1.5 border-b border-slate-300 pb-1 text-[0.72rem] uppercase tracking-[0.14em]">Bill To</h3>
+                    <p className="m-0 text-[0.95rem] font-bold">{selectedInvoiceForPrint.clientOrVendorName}</p>
+                    <p className="my-0.5 text-[0.86rem] text-slate-500"><b className="text-slate-900">Address:</b> {selectedInvoiceForPrint.customerAddress || '—'}</p>
+                    <p className="my-0.5 text-[0.86rem] text-slate-500"><b className="text-slate-900">Phone:</b> {selectedInvoiceForPrint.customerPhone || '—'}</p>
+                    <p className="my-0.5 text-[0.86rem] text-slate-500"><b className="text-slate-900">NTN:</b> {selectedInvoiceForPrint.clientNtn} &nbsp;|&nbsp; <b className="text-slate-900">STRN:</b> {selectedInvoiceForPrint.clientStrn || '—'} &nbsp;|&nbsp; <b className="text-slate-900">SRB:</b> {selectedInvoiceForPrint.clientSrbNumber || '—'}</p>
+                  </div>
+                  <div className="min-w-[260px] flex-1 border-t border-slate-900 p-2.5 sm:border-l sm:border-t-0">
+                    <h3 className="m-0 mb-1.5 border-b border-slate-300 pb-1 text-[0.72rem] uppercase tracking-[0.14em]">Project / Site</h3>
+                    <p className="m-0 text-[0.95rem] font-bold">{printInvoiceProject ? `${printInvoiceProject.code} ${printInvoiceProject.name}` : '—'}</p>
+                    <p className="my-0.5 text-[0.86rem] text-slate-500">{printInvoiceProject?.location || '—'}</p>
+                    {selectedInvoiceForPrint.notes && <p className="my-0.5 text-[0.86rem] text-slate-500"><b className="text-slate-900">Reference:</b> {selectedInvoiceForPrint.notes}</p>}
+                  </div>
+                </div>
+
+                <table className="print-form-table mt-3.5 w-full border-collapse border border-slate-900 text-[0.86rem]">
+                  <thead>
+                    <tr>
+                      <th className="w-[4%] border border-slate-900 bg-[#f0ede6] px-2 py-1.5 text-left">#</th>
+                      <th className="w-[42%] border border-slate-900 bg-[#f0ede6] px-2 py-1.5 text-left">Description of Work / Item</th>
+                      <th className="w-[9%] border border-slate-900 bg-[#f0ede6] px-2 py-1.5 text-center">Unit</th>
+                      <th className="w-[11%] border border-slate-900 bg-[#f0ede6] px-2 py-1.5 text-right">Qty</th>
+                      <th className="w-[15%] border border-slate-900 bg-[#f0ede6] px-2 py-1.5 text-right">Rate (PKR)</th>
+                      <th className="w-[19%] border border-slate-900 bg-[#f0ede6] px-2 py-1.5 text-right">Amount (PKR)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selectedInvoiceForPrint.items.map((item, idx) => (
+                      <tr key={item.id} className="align-top">
+                        <td className="border border-slate-900 px-2 py-1.5">{idx + 1}</td>
+                        <td className="border border-slate-900 px-2 py-1.5">
+                          {item.description}
+                          {(() => {
+                            const bits: string[] = [];
+                            if (item.fbrGstAmount > 0) bits.push(`FBR GST @ ${item.fbrGstRate}%: ${item.fbrGstAmount.toLocaleString()}`);
+                            if (item.whtAmount > 0) bits.push(`WHT @ ${item.whtRate}%: ${item.whtAmount.toLocaleString()}`);
+                            return bits.length > 0 ? <span className="mt-0.5 block text-[0.78rem] text-slate-500">{bits.join('  |  ')}</span> : null;
+                          })()}
+                        </td>
+                        <td className="border border-slate-900 px-2 py-1.5 text-center">{item.unit}</td>
+                        <td className="border border-slate-900 px-2 py-1.5 text-right font-mono">{item.quantity}</td>
+                        <td className="border border-slate-900 px-2 py-1.5 text-right font-mono">{item.unitPrice.toLocaleString()}</td>
+                        <td className="border border-slate-900 px-2 py-1.5 text-right font-mono">{item.totalAmount.toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+
+                <div className="mt-3.5 flex justify-end">
+                  <div className="w-[320px] border-[1.5px] border-slate-900 text-[0.9rem]">
+                    <div className="flex justify-between border-b border-slate-300 px-3 py-1.5"><span>Subtotal</span><span className="font-bold">{selectedInvoiceForPrint.subtotal.toLocaleString()}</span></div>
+                    <div className="flex justify-between border-b border-slate-300 px-3 py-1.5"><span>Add: FBR GST @ 18%</span><span className="font-bold">{selectedInvoiceForPrint.totalFbrGst.toLocaleString()}</span></div>
+                    <div className="flex justify-between border-y-[1.5px] border-slate-900 px-3 py-1.5 text-[1rem] font-extrabold"><span>Grand Total</span><span>{selectedInvoiceForPrint.grandTotal.toLocaleString()}</span></div>
+                    <div className="flex justify-between border-b border-slate-300 px-3 py-1.5"><span>Less: Withholding Tax (WHT)</span><span className="font-bold">({selectedInvoiceForPrint.totalWhtDeduction.toLocaleString()})</span></div>
+                    <div className="flex justify-between px-3 py-1.5"><span><b>Net Payable (PKR)</b></span><span className="font-bold">{selectedInvoiceForPrint.netPayable.toLocaleString()}</span></div>
+                  </div>
+                </div>
+
+                <div className="mt-3.5 border border-slate-900 px-3 py-2 text-[0.88rem]"><b>Amount in words (Grand Total):</b> {amountInWordsPKR(selectedInvoiceForPrint.grandTotal)}</div>
+
+                <div className="mt-5 flex flex-wrap gap-7">
+                  <div className="min-w-[280px] flex-1">
+                    <h3 className="m-0 mb-1.5 text-[0.72rem] uppercase tracking-[0.13em]">Payment Details — Bank (to be filled in)</h3>
+                    <p className="my-0.5 text-[0.85rem] text-slate-500"><b className="text-slate-900">Bank:</b> ____________________________</p>
+                    <p className="my-0.5 text-[0.85rem] text-slate-500"><b className="text-slate-900">Account Title:</b> ____________________________</p>
+                    <p className="my-0.5 text-[0.85rem] text-slate-900">Account No. / IBAN: ____________________________</p>
+                  </div>
+                  <div className="min-w-[280px] flex-1">
+                    <h3 className="m-0 mb-1.5 text-[0.72rem] uppercase tracking-[0.13em]">Notes</h3>
+                    <ul className="m-1 ml-4 list-disc text-[0.85rem] text-slate-500">
+                      {selectedInvoiceForPrint.notes && <li className="my-0.5">Reference: {selectedInvoiceForPrint.notes}</li>}
+                      <li className="my-0.5">Withholding tax (WHT) is shown item-wise against each item above; the balance shown is the Net Payable after WHT.</li>
+                      <li className="my-0.5">Please quote Invoice No. {selectedInvoiceForPrint.invoiceNumber} in all payment correspondence.</li>
+                    </ul>
+                  </div>
+                </div>
+
+                <div className="mt-10 flex flex-wrap gap-8 print-avoid-break">
+                  <div className="min-w-[200px] flex-1">
+                    <div className="flex h-32 w-32 -rotate-9 flex-col items-center justify-center rounded-full border-[2.5px] border-slate-900 p-2 text-center text-[0.6rem] uppercase leading-[1.5] tracking-[0.08em] opacity-75">
+                      <span>Al Asad</span><b className="text-[0.68rem]">Constructors</b><span>Karachi — Pakistan</span>
+                    </div>
+                  </div>
+                  <div className="min-w-[200px] flex-1"><div className="mt-11 border-t border-slate-900 pt-1.5 text-[0.8rem] text-slate-500">Prepared By — Accounts Department</div></div>
+                  <div className="min-w-[200px] flex-1"><div className="mt-11 border-t border-slate-900 pt-1.5 text-[0.8rem] text-slate-500">Authorised Signatory — For Al Asad Constructors (Pvt) Ltd</div></div>
+                </div>
+
+                <p className="mt-7 border-t border-slate-300 pt-2.5 text-center text-[0.76rem] text-slate-500">Al Asad Constructors (Pvt) Ltd — Design | Execute | Deliver &nbsp;•&nbsp; Page 1 of 1</p>
+              </div>
+            </div>
+            )}
           </div>
         </div>
       )}
@@ -1862,6 +2232,19 @@ export const TaxComplianceView: React.FC = () => {
                 Official Quotation Document (A4)
               </span>
               <div className="flex items-center gap-2">
+                {/* Print format chooser — the chosen format is what prints */}
+                <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
+                  <span className="px-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-500">Format:</span>
+                  {(['best', 'original', 'modern'] as const).map((f) => (
+                    <button
+                      key={f}
+                      onClick={() => setRfqPrintFormat(f)}
+                      className={`px-2.5 py-1 rounded-md text-xs font-semibold capitalize cursor-pointer ${rfqPrintFormat === f ? 'bg-emerald-600 text-white shadow' : 'text-slate-600 hover:bg-slate-200'}`}
+                    >
+                      {f}
+                    </button>
+                  ))}
+                </div>
                 <button
                   onClick={() => window.print()}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold shadow hover:bg-emerald-700 cursor-pointer"
@@ -1878,9 +2261,11 @@ export const TaxComplianceView: React.FC = () => {
               </div>
             </div>
 
-            {/* Printable RFQ — Quotation layout.
+            {/* Printable RFQ — ORIGINAL format (Quotation layout, as printed today).
                 Top 2 inches stay blank in print for pre-printed letterhead paper:
                 the app prints no letterhead header of its own. */}
+            {rfqPrintFormat === 'original' && (
+            <>
             <div style={{ height: '2in' }} aria-hidden="true" />
             <p className="print:hidden mb-3 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-[11px] text-slate-500">
               Upar 2 inch jagah letterhead ke liye khali hai — print mein ye jagah khali rahegi (pehle se chhapa hua letterhead paper).
@@ -2027,6 +2412,210 @@ export const TaxComplianceView: React.FC = () => {
               <p className="text-xs font-bold">Our Commitment</p>
               <p className="text-[11px]">Quality Construction. Professional Execution. Lasting Value.</p>
             </div>
+            </>
+            )}
+
+            {/* Printable RFQ — BEST format (teal header, supplier fill-in) */}
+            {rfqPrintFormat === 'best' && (
+            <div className="pt-2 text-[13.5px] leading-[1.45]">
+              <div className="flex flex-wrap justify-between gap-5 border-b-[3px] border-[#0e5a6d] pb-4">
+                <div>
+                  <p className="m-0 text-[1.5rem] font-extrabold leading-tight text-[#0e5a6d]">AL ASAD CONSTRUCTORS (PVT) LTD</p>
+                  <p className="mt-0.5 text-[0.78rem] uppercase tracking-[0.14em] text-slate-500">Design | Execute | Deliver</p>
+                  <p className="mt-2 text-[0.82rem] leading-[1.55] text-slate-500">
+                    {COMPANY_TAX_PROFILE.registeredAddress}
+                    <br />
+                    Email: info@alasadconstructors.com &nbsp;|&nbsp; Web: alasadconstructors.com &nbsp;|&nbsp; Phone: 0333-0332723
+                    <br />
+                    NTN: {COMPANY_TAX_PROFILE.ntn} &nbsp;|&nbsp; STRN: {COMPANY_TAX_PROFILE.strn} &nbsp;|&nbsp; SRB: {COMPANY_TAX_PROFILE.srb} &nbsp;|&nbsp; PEC: {COMPANY_TAX_PROFILE.pecNumber}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="m-0 text-[1.9rem] font-extrabold leading-[1] tracking-[0.06em]">REQUEST FOR<br />QUOTATION</p>
+                  <div className="mt-2.5 space-y-0.5 text-[0.82rem]">
+                    <div className="flex justify-end gap-3.5"><span className="text-slate-500">RFQ No.</span><span className="font-bold">{selectedRFQForPrint.rfqNumber}</span></div>
+                    <div className="flex justify-end gap-3.5"><span className="text-slate-500">Issue Date</span><span className="font-bold">{formatPrintDate(selectedRFQForPrint.issueDate)}</span></div>
+                    <div className="flex justify-end gap-3.5"><span className="text-slate-500">Submission Deadline</span><span className="font-bold">{formatPrintDate(selectedRFQForPrint.submissionDeadline)}</span></div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-5 flex flex-wrap gap-6">
+                <div className="min-w-[260px] flex-1">
+                  <h3 className="m-0 mb-1.5 text-[0.72rem] font-semibold uppercase tracking-[0.13em] text-[#0e5a6d]">Issued To (Supplier / Subcontractor)</h3>
+                  <p className="m-0 text-[0.98rem] font-bold">____________________________ <span className="font-normal text-slate-500">(Supplier Name)</span></p>
+                  <p className="my-0.5 text-[0.86rem] text-slate-500">Address: ____________________________</p>
+                  <p className="my-0.5 text-[0.86rem] text-slate-500"><b className="font-semibold text-slate-900">Attn:</b> {selectedRFQForPrint.attnTo || 'Sales / Estimation Department'}</p>
+                  <p className="my-0.5 text-[0.86rem] text-slate-500"><b className="font-semibold text-slate-900">NTN / STRN:</b> ____________________________</p>
+                </div>
+                <div className="min-w-[260px] flex-1">
+                  <h3 className="m-0 mb-1.5 text-[0.72rem] font-semibold uppercase tracking-[0.13em] text-[#0e5a6d]">Requirement For</h3>
+                  <p className="m-0 text-[0.98rem] font-bold">{selectedRFQForPrint.title}</p>
+                  <p className="my-0.5 text-[0.86rem] text-slate-500"><b className="font-semibold text-slate-900">Client:</b> {printRfqProject?.client || selectedRFQForPrint.clientName || '—'}</p>
+                  <p className="my-0.5 text-[0.86rem] text-slate-500"><b className="font-semibold text-slate-900">Project:</b> {printRfqProject ? `${printRfqProject.code} ${printRfqProject.name}` : '—'}</p>
+                  <p className="my-0.5 text-[0.86rem] text-slate-500"><b className="font-semibold text-slate-900">Project Site:</b> {selectedRFQForPrint.projectSite || printRfqProject?.location || '—'}</p>
+                </div>
+              </div>
+
+              <p className="mt-4 text-[0.88rem] text-slate-500">
+                Dear Sir/Madam, You are requested to quote your best rates for the following items, strictly as per the specifications given. Please return this RFQ duly signed and stamped before the submission deadline.
+              </p>
+
+              <table className="mt-4 w-full border-collapse text-[0.87rem]">
+                <thead>
+                  <tr className="bg-[#0e5a6d] text-white">
+                    <th className="w-[4%] px-2.5 py-2 text-left text-[0.8rem] font-semibold">#</th>
+                    <th className="w-[38%] px-2.5 py-2 text-left text-[0.8rem] font-semibold">Item Description &amp; Specification</th>
+                    <th className="w-[8%] px-2.5 py-2 text-center text-[0.8rem] font-semibold">Unit</th>
+                    <th className="w-[10%] px-2.5 py-2 text-right text-[0.8rem] font-semibold">Qty</th>
+                    <th className="w-[18%] px-2.5 py-2 text-right text-[0.8rem] font-semibold">Unit Rate (PKR)</th>
+                    <th className="w-[22%] px-2.5 py-2 text-right text-[0.8rem] font-semibold">Amount (PKR)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {selectedRFQForPrint.lineItems.map((item, idx) => (
+                    <tr key={item.id} className="align-top">
+                      <td className="border-b border-slate-300 px-2.5 py-2">{idx + 1}</td>
+                      <td className="border-b border-slate-300 px-2.5 py-2">
+                        {item.description}
+                        {item.specification && <span className="mt-0.5 block text-[0.78rem] text-slate-500">Spec: {item.specification}</span>}
+                      </td>
+                      <td className="border-b border-slate-300 px-2.5 py-2 text-center">{item.unit}</td>
+                      <td className="border-b border-slate-300 px-2.5 py-2 text-right font-mono">{item.quantity}</td>
+                      <td className="border-b border-slate-300 px-2.5 py-2 text-right font-mono">{item.estimatedRate > 0 ? item.estimatedRate.toLocaleString() : '—'}</td>
+                      <td className="border-b border-slate-300 px-2.5 py-2 text-right font-mono">{item.quantity * item.estimatedRate > 0 ? (item.quantity * item.estimatedRate).toLocaleString() : '—'}</td>
+                    </tr>
+                  ))}
+                  <tr>
+                    <td colSpan={5} className="px-2.5 py-1 text-right font-bold">Total (PKR):</td>
+                    <td className="px-2.5 py-1 text-right font-mono font-bold">{printRfqTotal > 0 ? printRfqTotal.toLocaleString() : '—'}</td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <div className="mt-3.5 rounded bg-[#e3eef1] px-3 py-2.5 text-[0.85rem]"><b className="text-[#0e5a6d]">Total in words:</b> {amountInWordsPKR(printRfqTotal)}</div>
+
+              <div className="mt-5 flex flex-wrap gap-7">
+                <div className="min-w-[280px] flex-1">
+                  <h3 className="m-0 mb-1.5 text-[0.72rem] font-semibold uppercase tracking-[0.13em] text-[#0e5a6d]">Terms &amp; Conditions</h3>
+                  <ul className="m-1 ml-4 list-disc text-[0.85rem] text-slate-500">
+                    {splitTerms(selectedRFQForPrint.termsAndConditions).map((term, i) => (
+                      <li key={i} className="my-0.5">{term}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="min-w-[280px] flex-1">
+                  <h3 className="m-0 mb-1.5 text-[0.72rem] font-semibold uppercase tracking-[0.13em] text-[#0e5a6d]">Supplier to Fill &amp; Return</h3>
+                  <p className="my-0.5 text-[0.85rem] text-slate-500"><b className="font-semibold text-slate-900">Company Name:</b> ____________________________</p>
+                  <p className="my-0.5 text-[0.85rem] text-slate-500"><b className="font-semibold text-slate-900">Contact Person:</b> ____________________________</p>
+                  <p className="my-0.5 text-[0.85rem] text-slate-500"><b className="font-semibold text-slate-900">Mobile / Email:</b> ____________________________</p>
+                  <p className="mt-3.5 text-[0.85rem] text-slate-500">Send your quotation to <b className="font-semibold text-slate-900">info@alasadconstructors.com</b> or WhatsApp <b className="font-semibold text-slate-900">0333-0332723</b>, quoting RFQ No. <b className="font-semibold text-slate-900">{selectedRFQForPrint.rfqNumber}</b> in the subject line.</p>
+                </div>
+              </div>
+
+              <div className="mt-10 flex flex-wrap gap-8 print-avoid-break">
+                <div className="min-w-[200px] flex-1"><div className="mt-11 border-t border-slate-900 pt-1.5 text-[0.8rem] text-slate-500">Issued By — Procurement Dept., Al Asad Constructors (Pvt) Ltd</div></div>
+                <div className="min-w-[200px] flex-1"><div className="mt-11 border-t border-slate-900 pt-1.5 text-[0.8rem] text-slate-500">Supplier Signature &amp; Stamp</div></div>
+                <div className="min-w-[200px] flex-1"><div className="mt-11 border-t border-slate-900 pt-1.5 text-[0.8rem] text-slate-500">Date</div></div>
+              </div>
+
+              <p className="mt-7 border-t border-slate-300 pt-2.5 text-center text-[0.76rem] text-slate-500">Al Asad Constructors (Pvt) Ltd — Design | Execute | Deliver &nbsp;•&nbsp; Page 1 of 1</p>
+            </div>
+            )}
+
+            {/* Printable RFQ — MODERN format (minimal, light rules) */}
+            {rfqPrintFormat === 'modern' && (
+            <div className="px-3 pt-6 text-[13.5px] leading-[1.45] sm:px-5">
+              <div className="flex flex-wrap items-start justify-between gap-5">
+                <div>
+                  <p className="m-0 text-[0.95rem] font-bold tracking-[0.06em]">AL ASAD CONSTRUCTORS (PVT) LTD</p>
+                  <p className="mt-0.5 text-[0.8rem] text-slate-500">Design | Execute | Deliver — Karachi, Pakistan</p>
+                </div>
+                <div>
+                  <p className="m-0 text-right text-[2rem] font-light leading-[1.1]">Request for Quotation</p>
+                </div>
+              </div>
+
+              <div className="mt-6 flex flex-wrap gap-x-8 gap-y-3 border-y border-slate-300 py-3">
+                <div><span className="mb-0.5 block text-[0.68rem] uppercase tracking-[0.14em] text-slate-500">RFQ No.</span><b className="text-[0.92rem]">{selectedRFQForPrint.rfqNumber}</b></div>
+                <div><span className="mb-0.5 block text-[0.68rem] uppercase tracking-[0.14em] text-slate-500">Issue Date</span><b className="text-[0.92rem]">{formatPrintDate(selectedRFQForPrint.issueDate)}</b></div>
+                <div><span className="mb-0.5 block text-[0.68rem] uppercase tracking-[0.14em] text-slate-500">Submission Deadline</span><b className="text-[0.92rem]">{formatPrintDate(selectedRFQForPrint.submissionDeadline)}</b></div>
+                <div><span className="mb-0.5 block text-[0.68rem] uppercase tracking-[0.14em] text-slate-500">Return To</span><b className="text-[0.92rem]">info@alasadconstructors.com</b></div>
+              </div>
+
+              <div className="mt-6 flex flex-wrap gap-7">
+                <div className="min-w-[260px] flex-1">
+                  <h3 className="m-0 mb-1.5 text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-slate-500">Requirement</h3>
+                  <p className="m-0 text-[0.98rem] font-bold">{selectedRFQForPrint.title}</p>
+                  <p className="my-0.5 text-[0.86rem] text-slate-500">Dear Sir/Madam — please quote your best rates for the items below, strictly as per the specifications given, and return this RFQ duly signed and stamped before the submission deadline.</p>
+                </div>
+                <div className="min-w-[260px] flex-1">
+                  <h3 className="m-0 mb-1.5 text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-slate-500">Client / Project</h3>
+                  <p className="m-0 text-[0.98rem] font-bold">{printRfqProject?.client || selectedRFQForPrint.clientName || '—'}</p>
+                  <p className="my-0.5 text-[0.86rem] text-slate-500">{printRfqProject ? `${printRfqProject.code} ${printRfqProject.name}` : '—'}</p>
+                  <p className="my-0.5 text-[0.86rem] text-slate-500">{selectedRFQForPrint.projectSite || printRfqProject?.location || '—'}</p>
+                </div>
+              </div>
+
+              <table className="mt-6 w-full border-collapse text-[0.88rem]">
+                <thead>
+                  <tr>
+                    <th className="w-[40%] border-b border-slate-900 px-2 pb-2 text-left text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-slate-500">Item Description &amp; Specification</th>
+                    <th className="w-[10%] border-b border-slate-900 px-2 pb-2 text-center text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-slate-500">Unit</th>
+                    <th className="w-[10%] border-b border-slate-900 px-2 pb-2 text-right text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-slate-500">Qty</th>
+                    <th className="w-[17%] border-b border-slate-900 px-2 pb-2 text-right text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-slate-500">Unit Rate (PKR)</th>
+                    <th className="w-[23%] border-b border-slate-900 px-2 pb-2 text-right text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-slate-500">Amount (PKR)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {selectedRFQForPrint.lineItems.map((item) => (
+                    <tr key={item.id} className="align-top">
+                      <td className="border-b border-slate-300 px-2 py-2.5">
+                        {item.description}
+                        {item.specification && <span className="mt-0.5 block text-[0.78rem] text-slate-500">Spec: {item.specification}</span>}
+                      </td>
+                      <td className="border-b border-slate-300 px-2 py-2.5 text-center">{item.unit}</td>
+                      <td className="border-b border-slate-300 px-2 py-2.5 text-right font-mono">{item.quantity}</td>
+                      <td className="border-b border-slate-300 px-2 py-2.5 text-right font-mono">{item.estimatedRate > 0 ? item.estimatedRate.toLocaleString() : '—'}</td>
+                      <td className="border-b border-slate-300 px-2 py-2.5 text-right font-mono">{item.quantity * item.estimatedRate > 0 ? (item.quantity * item.estimatedRate).toLocaleString() : '—'}</td>
+                    </tr>
+                  ))}
+                  <tr>
+                    <td colSpan={4} className="px-2 py-2.5 text-right text-[0.95rem] font-extrabold">Total (PKR)</td>
+                    <td className="px-2 py-2.5 text-right font-mono text-[0.95rem] font-extrabold">{printRfqTotal > 0 ? printRfqTotal.toLocaleString() : '—'}</td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <p className="mt-5 text-[0.88rem] italic text-slate-500"><b className="not-italic text-slate-900">Total in words:</b> {amountInWordsPKR(printRfqTotal)}</p>
+
+              <div className="mt-5 text-[0.86rem] text-slate-500">
+                <h3 className="m-0 mb-1.5 text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-slate-500">Terms &amp; Conditions</h3>
+                <ol className="m-0 ml-4 list-decimal">
+                  {splitTerms(selectedRFQForPrint.termsAndConditions).map((term, i) => (
+                    <li key={i} className="my-0.5">{term}</li>
+                  ))}
+                </ol>
+              </div>
+
+              <div className="mt-7 flex flex-wrap gap-7 border-t border-slate-300 pt-4 print-avoid-break">
+                <div className="min-w-[260px] flex-1 text-[0.84rem] text-slate-500">
+                  <b className="text-slate-900">Supplier to Fill &amp; Return</b><br />
+                  Company Name: ____________________________<br />
+                  Contact Person: ____________________________<br />
+                  Mobile / Email: ____________________________
+                </div>
+                <div className="min-w-[260px] flex-1 text-[0.84rem] text-slate-500">
+                  <b className="text-slate-900">Send your quotation to</b><br />
+                  info@alasadconstructors.com or WhatsApp 0333-0332723, quoting RFQ No. {selectedRFQForPrint.rfqNumber} in the subject line.
+                </div>
+              </div>
+
+              <div className="mt-10 max-w-60 border-t border-slate-900 pt-1.5 text-[0.78rem] text-slate-500 print-avoid-break">Issued By — Procurement Dept., Al Asad Constructors (Pvt) Ltd</div>
+
+              <p className="mt-7 border-t border-slate-300 pt-2.5 text-center text-[0.76rem] text-slate-500">Al Asad Constructors (Pvt) Ltd — Design | Execute | Deliver &nbsp;•&nbsp; Page 1 of 1</p>
+            </div>
+            )}
           </div>
         </div>
       )}
