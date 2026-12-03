@@ -283,6 +283,17 @@ export const TrackingView: React.FC = () => {
       ? state === 'done' ? 'مکمل' : state === 'current' ? 'جاری' : 'زیر التواء'
       : state === 'done' ? 'Done' : state === 'current' ? 'In Progress' : 'Pending';
 
+  // Summary helpers — derived only from the found record, nothing invented.
+  const summaryDate = record?.rfq?.issueDate
+    ?? (record && record.invoices.length > 0 ? record.invoices.map(i => i.date).sort()[0] : undefined);
+  const summaryClient = record?.project?.client ?? record?.invoices[0]?.clientOrVendorName;
+  const summaryDescription = record?.rfq?.title ?? record?.invoices[0]?.notes;
+  const summaryInvoicesTotal = record ? record.invoices.reduce((s, i) => s + i.grandTotal, 0) : 0;
+  const summaryNetTotal = record ? record.invoices.reduce((s, i) => s + i.netPayable, 0) : 0;
+  const summaryDueDate = record && record.invoices.length > 0
+    ? record.invoices.map(i => i.dueDate).sort()[0]
+    : undefined;
+
   return (
     <div className="space-y-6 pb-12 animate-fadeIn">
       {/* Header */}
@@ -389,6 +400,8 @@ export const TrackingView: React.FC = () => {
         </div>
       </div>
 
+      {/* Search result — centered in the middle of the search / summary area */}
+      <div className="mx-auto w-full max-w-4xl space-y-6">
       {/* Not found */}
       {notFound && (
         <div className="bg-rose-950/40 border border-rose-800/50 rounded-2xl p-5 flex items-start gap-3">
@@ -433,6 +446,309 @@ export const TrackingView: React.FC = () => {
       {/* Result */}
       {record && (
         <div className="space-y-6">
+          {/* Summary — Status, RFQ No., Description, Date + linked record fields */}
+          <div className="bg-slate-900/90 border border-blue-900/30 rounded-2xl p-5 shadow-xl">
+            <h2 className="text-base font-bold text-white flex items-center gap-2 mb-4">
+              <FileText className="w-4 h-4 text-blue-400" />
+              {language === 'ur' ? 'خلاصہ' : 'Summary'}
+            </h2>
+            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4 text-xs">
+              <div>
+                <dt className="text-slate-500 text-[10px] font-semibold uppercase tracking-wide">
+                  {language === 'ur' ? 'حیثیت' : 'Status'}
+                </dt>
+                <dd className="flex flex-wrap gap-1.5 mt-1.5">
+                  {record.rfq && (
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${rfqStatusBadge(record.rfq.status)}`}>
+                      {language === 'ur' ? 'آر ایف کیو' : 'RFQ'}: {record.rfq.status}
+                    </span>
+                  )}
+                  {record.invoices.map(inv => (
+                    <span key={inv.id} className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${invoiceStatusBadge(inv.status)}`}>
+                      {inv.invoiceNumber}: {inv.status}
+                    </span>
+                  ))}
+                  {!record.rfq && record.invoices.length === 0 && (
+                    <span className="text-slate-400">{language === 'ur' ? 'کوئی ریکارڈ نہیں' : 'No record'}</span>
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-slate-500 text-[10px] font-semibold uppercase tracking-wide">
+                  {language === 'ur' ? 'آر ایف کیو نمبر' : 'RFQ No.'}
+                </dt>
+                <dd className="font-mono font-bold text-white mt-1">
+                  {record.rfq ? record.rfq.rfqNumber : '—'}
+                </dd>
+              </div>
+              <div className="sm:col-span-2">
+                <dt className="text-slate-500 text-[10px] font-semibold uppercase tracking-wide">
+                  {language === 'ur' ? 'تفصیل' : 'Description'}
+                </dt>
+                <dd className="text-sm font-bold text-white mt-1">
+                  {summaryDescription ?? '—'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-slate-500 text-[10px] font-semibold uppercase tracking-wide">
+                  {language === 'ur' ? 'تاریخ' : 'Date'}
+                </dt>
+                <dd className="font-mono text-white mt-1">{summaryDate ?? '—'}</dd>
+              </div>
+              <div>
+                <dt className="text-slate-500 text-[10px] font-semibold uppercase tracking-wide">
+                  {language === 'ur' ? 'کلائنٹ' : 'Client'}
+                </dt>
+                <dd className="font-semibold text-white mt-1">{summaryClient ?? '—'}</dd>
+              </div>
+              {record.rfq && (
+                <div>
+                  <dt className="text-slate-500 text-[10px] font-semibold uppercase tracking-wide">
+                    {language === 'ur' ? 'تخمینی بجٹ' : 'Estimated Budget'}
+                  </dt>
+                  <dd className="font-mono font-bold text-white mt-1">{formatCurrency(record.rfq.estimatedBudget, language)}</dd>
+                </div>
+              )}
+              {record.invoices.length > 0 && (
+                <div>
+                  <dt className="text-slate-500 text-[10px] font-semibold uppercase tracking-wide">
+                    {language === 'ur' ? 'انوائسز کی کل رقم' : 'Linked Invoices Total'}
+                  </dt>
+                  <dd className="font-mono font-bold text-white mt-1">
+                    {formatCurrency(summaryInvoicesTotal, language)}
+                    <span className="text-slate-400 font-normal"> ({language === 'ur' ? 'قابل ادائیگی' : 'Net Payable'} {formatCurrency(summaryNetTotal, language)})</span>
+                  </dd>
+                </div>
+              )}
+              {record.rfq && (
+                <div>
+                  <dt className="text-slate-500 text-[10px] font-semibold uppercase tracking-wide">
+                    {language === 'ur' ? 'آخری تاریخ' : 'Deadline'}
+                  </dt>
+                  <dd className="font-mono text-amber-400 mt-1">{record.rfq.submissionDeadline}</dd>
+                </div>
+              )}
+              {summaryDueDate && (
+                <div>
+                  <dt className="text-slate-500 text-[10px] font-semibold uppercase tracking-wide">
+                    {language === 'ur' ? 'واجب الادا تاریخ' : 'Due Date'}
+                  </dt>
+                  <dd className="font-mono text-amber-400 mt-1">{summaryDueDate}</dd>
+                </div>
+              )}
+              <div>
+                <dt className="text-slate-500 text-[10px] font-semibold uppercase tracking-wide">
+                  {language === 'ur' ? 'منسلک انوائسز' : 'Linked Invoices'}
+                </dt>
+                <dd className="flex flex-wrap gap-1.5 mt-1.5">
+                  {record.invoices.length === 0 ? (
+                    <span className="text-slate-400">{language === 'ur' ? 'کوئی انوائس منسلک نہیں' : 'No invoice linked'}</span>
+                  ) : (
+                    record.invoices.map(inv => (
+                      <span key={inv.id} className="px-2 py-0.5 rounded text-[11px] font-mono bg-slate-950 text-emerald-300 border border-slate-700">
+                        {inv.invoiceNumber} — {inv.status}
+                      </span>
+                    ))
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-slate-500 text-[10px] font-semibold uppercase tracking-wide">
+                  {language === 'ur' ? 'پروجیکٹ' : 'Project'}
+                </dt>
+                <dd className="font-semibold text-white mt-1">
+                  {record.project ? `${record.project.name} (${record.project.code}) — ${record.project.status.replace('_', ' ')}` : '—'}
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          {/* Detail rows — one row per linked record, right below the search */}
+          <div className="bg-slate-900/90 border border-blue-900/30 rounded-2xl p-5 shadow-xl">
+            <h2 className="text-base font-bold text-white flex items-center gap-2 mb-4">
+              <Receipt className="w-4 h-4 text-blue-400" />
+              {language === 'ur' ? 'ریکارڈ کی تفصیل' : 'Record Details'}
+            </h2>
+            <div className="space-y-3">
+              {/* RFQ row */}
+              {record.rfq ? (
+                <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                    <span className="flex items-center gap-1.5 text-blue-400">
+                      <FileText className="w-4 h-4" />
+                      <span className="text-[10px] font-bold uppercase tracking-wide">RFQ</span>
+                    </span>
+                    <span className="px-2.5 py-1 rounded-md text-xs font-mono font-bold bg-blue-950 text-blue-300 border border-blue-800">
+                      {record.rfq.rfqNumber}
+                    </span>
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${rfqStatusBadge(record.rfq.status)}`}>
+                      {record.rfq.status}
+                    </span>
+                    <span className="text-sm font-bold text-white flex-1 min-w-[200px]">{record.rfq.title}</span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 text-xs">
+                    <div>
+                      <span className="text-slate-500 block text-[10px]">{language === 'ur' ? 'جاری تاریخ:' : 'Issue Date:'}</span>
+                      <span className="font-mono text-white">{record.rfq.issueDate}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block text-[10px]">{language === 'ur' ? 'آخری تاریخ:' : 'Deadline:'}</span>
+                      <span className="font-mono text-amber-400">{record.rfq.submissionDeadline}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block text-[10px]">{language === 'ur' ? 'تخمینی بجٹ:' : 'Estimated Budget:'}</span>
+                      <span className="font-mono font-bold text-white">{formatCurrency(record.rfq.estimatedBudget, language)}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block text-[10px]">{language === 'ur' ? 'ایوارڈ:' : 'Awarded To:'}</span>
+                      <span className="font-semibold text-white">
+                        {record.rfq.awardedVendor
+                          ? record.rfq.awardedVendor
+                          : (language === 'ur' ? 'ابھی ایوارڈ نہیں ہوا' : 'Not awarded yet')}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="mt-3">
+                    <span className="text-[11px] font-semibold text-slate-400 block mb-1">
+                      {language === 'ur' ? `موصول بولیاں (${record.rfq.quotations.length}):` : `Received Bids (${record.rfq.quotations.length}):`}
+                    </span>
+                    {record.rfq.quotations.length === 0 ? (
+                      <p className="text-xs text-slate-500">{language === 'ur' ? 'ابھی کوئی بولی موصول نہیں ہوئی۔' : 'No bids received yet.'}</p>
+                    ) : (
+                      <ul className="space-y-1.5">
+                        {record.rfq.quotations.map(q => (
+                          <li key={q.id} className="flex items-center justify-between bg-slate-950 px-2.5 py-1.5 rounded-lg border border-slate-800">
+                            <span>
+                              <span className="text-xs font-semibold text-slate-200">{q.vendorName}</span>
+                              <span className="text-[10px] text-slate-400 ml-2">({q.status})</span>
+                            </span>
+                            <span className="font-mono text-xs font-semibold text-white">{formatCurrency(q.totalWithTax, language)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 text-xs text-slate-400 flex items-center gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+                  {language === 'ur' ? 'اس نمبر سے کوئی آر ایف کیو منسلک نہیں ہے۔' : 'No RFQ is linked to this number.'}
+                </div>
+              )}
+
+              {/* Invoice rows — one row per linked invoice */}
+              {record.invoices.map((inv, idx) => (
+                <div key={inv.id} className="bg-slate-950/60 border border-slate-800 rounded-xl p-4">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                    <span className="flex items-center gap-1.5 text-emerald-400">
+                      <Receipt className="w-4 h-4" />
+                      <span className="text-[10px] font-bold uppercase tracking-wide">{language === 'ur' ? 'انوائس' : 'Invoice'}</span>
+                    </span>
+                    <span className="px-2.5 py-1 rounded-md text-xs font-mono font-bold bg-emerald-950 text-emerald-300 border border-emerald-800">
+                      {inv.invoiceNumber}
+                    </span>
+                    {record.invoices.length > 1 && (
+                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-950 text-blue-300 border border-blue-800">
+                        {language === 'ur' ? `حصہ ${idx + 1}` : `Part ${idx + 1}`}
+                      </span>
+                    )}
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${invoiceStatusBadge(inv.status)}`}>
+                      {inv.status}
+                    </span>
+                    <span className="text-xs text-slate-300 flex-1 min-w-[160px]">{inv.clientOrVendorName}</span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 text-xs">
+                    <div>
+                      <span className="text-slate-500 block text-[10px]">{language === 'ur' ? 'تاریخ:' : 'Date:'}</span>
+                      <span className="font-mono text-white">{inv.date}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block text-[10px]">{language === 'ur' ? 'واجب الادا:' : 'Due Date:'}</span>
+                      <span className="font-mono text-amber-400">{inv.dueDate}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block text-[10px]">{language === 'ur' ? 'کل رقم:' : 'Grand Total:'}</span>
+                      <span className="font-mono font-bold text-white">{formatCurrency(inv.grandTotal, language)}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block text-[10px]">{language === 'ur' ? 'قابل ادائیگی:' : 'Net Payable:'}</span>
+                      <span className="font-mono font-bold text-emerald-400">{formatCurrency(inv.netPayable, language)}</span>
+                    </div>
+                  </div>
+                  {inv.notes && (
+                    <p className="text-[11px] text-slate-500 mt-2 pt-2 border-t border-slate-800">{inv.notes}</p>
+                  )}
+                </div>
+              ))}
+              {record.invoices.length === 0 && (
+                <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 text-xs text-slate-400 flex items-center gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+                  {language === 'ur' ? 'اس آر ایف کیو سے ابھی کوئی انوائس منسلک نہیں ہے۔' : 'No invoice is linked to this RFQ yet.'}
+                </div>
+              )}
+
+              {/* Project row */}
+              {record.project ? (
+                <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                    <span className="flex items-center gap-1.5 text-blue-400">
+                      <Briefcase className="w-4 h-4" />
+                      <span className="text-[10px] font-bold uppercase tracking-wide">{language === 'ur' ? 'پروجیکٹ' : 'Project'}</span>
+                    </span>
+                    <span className="px-2.5 py-1 rounded-md text-xs font-mono font-bold bg-blue-950 text-blue-300 border border-blue-800">
+                      {record.project.code}
+                    </span>
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${projectStatusBadge(record.project.status)}`}>
+                      {record.project.status.replace('_', ' ')}
+                    </span>
+                    <span className="text-sm font-bold text-white flex-1 min-w-[200px]">{record.project.name}</span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 text-xs">
+                    <div>
+                      <span className="text-slate-500 block text-[10px]">{language === 'ur' ? 'کلائنٹ:' : 'Client:'}</span>
+                      <span className="font-semibold text-white">{record.project.client}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block text-[10px]">{language === 'ur' ? 'مرحلہ:' : 'Phase:'}</span>
+                      <span className="font-semibold text-white">{record.project.currentPhase}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block text-[10px]">{language === 'ur' ? 'بجٹ:' : 'Budget:'}</span>
+                      <span className="font-mono font-bold text-white">{formatCurrency(record.project.budget, language)}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block text-[10px]">{language === 'ur' ? 'خرچ:' : 'Spent:'}</span>
+                      <span className="font-mono text-white">
+                        {formatCurrency(record.project.spent, language)}
+                        <span className="text-amber-400 font-bold ml-1">
+                          ({record.project.budget > 0 ? Math.round((record.project.spent / record.project.budget) * 100) : 0}%)
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-2 flex items-center gap-1.5">
+                    <Building2 className="w-3.5 h-3.5 text-blue-400" />
+                    <span>{record.project.location}</span>
+                  </p>
+                </div>
+              ) : (
+                <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 text-xs text-slate-400 flex items-center gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+                  {language === 'ur' ? 'اس ریکارڈ سے کوئی پروجیکٹ منسلک نہیں ہے۔' : 'No project is linked to this record.'}
+                </div>
+              )}
+            </div>
+            {record.rfq && (
+              <button
+                onClick={() => setActiveTab('invoices_rfq')}
+                className="mt-4 flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-md transition cursor-pointer"
+              >
+                <Award className="w-3.5 h-3.5" />
+                {language === 'ur' ? 'تمام انوائسز / آر ایف کیو دیکھیں' : 'Open All Invoices / RFQs'}
+              </button>
+            )}
+          </div>
+
           {/* Timeline */}
           <div className="bg-slate-900/90 border border-blue-900/30 rounded-2xl p-5 shadow-xl">
             <h2 className="text-base font-bold text-white flex items-center gap-2 mb-1">
@@ -475,205 +791,9 @@ export const TrackingView: React.FC = () => {
             </ol>
           </div>
 
-          {/* Linked records */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {/* RFQ card */}
-            <div className="bg-slate-900/90 border border-blue-900/30 rounded-2xl p-5 shadow-xl">
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-blue-400" />
-                  {language === 'ur' ? 'آر ایف کیو' : 'RFQ'}
-                </h3>
-                {record.rfq && (
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${rfqStatusBadge(record.rfq.status)}`}>
-                    {record.rfq.status}
-                  </span>
-                )}
-              </div>
-              {record.rfq ? (
-                <div className="space-y-3 text-xs">
-                  <div>
-                    <span className="px-2.5 py-1 rounded-md text-xs font-mono font-bold bg-blue-950 text-blue-300 border border-blue-800">
-                      {record.rfq.rfqNumber}
-                    </span>
-                    <p className="text-sm font-bold text-white mt-2">{record.rfq.title}</p>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 bg-slate-950/60 p-3 rounded-xl border border-slate-800/80">
-                    <div>
-                      <span className="text-slate-500 block text-[10px]">{language === 'ur' ? 'جاری تاریخ:' : 'Issue Date:'}</span>
-                      <span className="font-mono text-white">{record.rfq.issueDate}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-500 block text-[10px]">{language === 'ur' ? 'آخری تاریخ:' : 'Deadline:'}</span>
-                      <span className="font-mono text-amber-400">{record.rfq.submissionDeadline}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-500 block text-[10px]">{language === 'ur' ? 'تخمینی بجٹ:' : 'Estimated Budget:'}</span>
-                      <span className="font-mono font-bold text-white">{formatCurrency(record.rfq.estimatedBudget, language)}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-500 block text-[10px]">{language === 'ur' ? 'ایوارڈ:' : 'Awarded To:'}</span>
-                      <span className="font-semibold text-white">
-                        {record.rfq.awardedVendor
-                          ? record.rfq.awardedVendor
-                          : (language === 'ur' ? 'ابھی ایوارڈ نہیں ہوا' : 'Not awarded yet')}
-                      </span>
-                    </div>
-                  </div>
-                  <div>
-                    <span className="text-[11px] font-semibold text-slate-400 block mb-1">
-                      {language === 'ur' ? `موصول بولیاں (${record.rfq.quotations.length}):` : `Received Bids (${record.rfq.quotations.length}):`}
-                    </span>
-                    {record.rfq.quotations.length === 0 ? (
-                      <p className="text-slate-500">{language === 'ur' ? 'ابھی کوئی بولی موصول نہیں ہوئی۔' : 'No bids received yet.'}</p>
-                    ) : (
-                      <ul className="space-y-1.5">
-                        {record.rfq.quotations.map(q => (
-                          <li key={q.id} className="flex items-center justify-between bg-slate-950 px-2.5 py-1.5 rounded-lg border border-slate-800">
-                            <span>
-                              <span className="font-semibold text-slate-200">{q.vendorName}</span>
-                              <span className="text-[10px] text-slate-400 ml-2">({q.status})</span>
-                            </span>
-                            <span className="font-mono font-semibold text-white">{formatCurrency(q.totalWithTax, language)}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <p className="text-xs text-slate-400 flex items-center gap-1.5">
-                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
-                  {language === 'ur' ? 'اس نمبر سے کوئی آر ایف کیو منسلک نہیں ہے۔' : 'No RFQ is linked to this number.'}
-                </p>
-              )}
-            </div>
-
-            {/* Project card */}
-            <div className="bg-slate-900/90 border border-blue-900/30 rounded-2xl p-5 shadow-xl">
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                  <Briefcase className="w-4 h-4 text-blue-400" />
-                  {language === 'ur' ? 'پروجیکٹ' : 'Project'}
-                </h3>
-                {record.project && (
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${projectStatusBadge(record.project.status)}`}>
-                    {record.project.status.replace('_', ' ')}
-                  </span>
-                )}
-              </div>
-              {record.project ? (
-                <div className="space-y-3 text-xs">
-                  <div>
-                    <span className="px-2.5 py-1 rounded-md text-xs font-mono font-bold bg-blue-950 text-blue-300 border border-blue-800">
-                      {record.project.code}
-                    </span>
-                    <p className="text-sm font-bold text-white mt-2">{record.project.name}</p>
-                    <p className="text-slate-400 mt-1 flex items-center gap-1.5">
-                      <Building2 className="w-3.5 h-3.5 text-blue-400" />
-                      <span>{record.project.client} — {record.project.location}</span>
-                    </p>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 bg-slate-950/60 p-3 rounded-xl border border-slate-800/80">
-                    <div>
-                      <span className="text-slate-500 block text-[10px]">{language === 'ur' ? 'مرحلہ:' : 'Phase:'}</span>
-                      <span className="font-semibold text-white">{record.project.currentPhase}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-500 block text-[10px]">{language === 'ur' ? 'بجٹ:' : 'Budget:'}</span>
-                      <span className="font-mono font-bold text-white">{formatCurrency(record.project.budget, language)}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-500 block text-[10px]">{language === 'ur' ? 'خرچ:' : 'Spent:'}</span>
-                      <span className="font-mono text-white">{formatCurrency(record.project.spent, language)}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-500 block text-[10px]">{language === 'ur' ? 'استعمال:' : 'Utilization:'}</span>
-                      <span className="font-mono font-bold text-amber-400">
-                        {record.project.budget > 0 ? Math.round((record.project.spent / record.project.budget) * 100) : 0}%
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <p className="text-xs text-slate-400 flex items-center gap-1.5">
-                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
-                  {language === 'ur' ? 'اس ریکارڈ سے کوئی پروجیکٹ منسلک نہیں ہے۔' : 'No project is linked to this record.'}
-                </p>
-              )}
-            </div>
-          </div>
-
-          {/* Invoice parts */}
-          <div className="bg-slate-900/90 border border-blue-900/30 rounded-2xl p-5 shadow-xl">
-            <h3 className="text-sm font-bold text-white flex items-center gap-2 mb-3">
-              <Receipt className="w-4 h-4 text-blue-400" />
-              {language === 'ur'
-                ? `منسلک انوائسز (${record.invoices.length})`
-                : `Linked Invoices (${record.invoices.length})`}
-            </h3>
-            {record.invoices.length === 0 ? (
-              <p className="text-xs text-slate-400 flex items-center gap-1.5">
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
-                {language === 'ur' ? 'اس آر ایف کیو سے ابھی کوئی انوائس منسلک نہیں ہے۔' : 'No invoice is linked to this RFQ yet.'}
-              </p>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {record.invoices.map((inv, idx) => (
-                  <div key={inv.id} className="bg-slate-950/60 border border-slate-800 rounded-xl p-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="px-2.5 py-1 rounded-md text-xs font-mono font-bold bg-emerald-950 text-emerald-300 border border-emerald-800">
-                        {inv.invoiceNumber}
-                      </span>
-                      <span className="flex items-center gap-2">
-                        {record.invoices.length > 1 && (
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-950 text-blue-300 border border-blue-800">
-                            {language === 'ur' ? `حصہ ${idx + 1}` : `Part ${idx + 1}`}
-                          </span>
-                        )}
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${invoiceStatusBadge(inv.status)}`}>
-                          {inv.status}
-                        </span>
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-300 mt-2">{inv.clientOrVendorName}</p>
-                    <div className="grid grid-cols-2 gap-2 mt-3 text-xs">
-                      <div>
-                        <span className="text-slate-500 block text-[10px]">{language === 'ur' ? 'تاریخ:' : 'Date:'}</span>
-                        <span className="font-mono text-white">{inv.date}</span>
-                      </div>
-                      <div>
-                        <span className="text-slate-500 block text-[10px]">{language === 'ur' ? 'واجب الادا:' : 'Due Date:'}</span>
-                        <span className="font-mono text-amber-400">{inv.dueDate}</span>
-                      </div>
-                      <div>
-                        <span className="text-slate-500 block text-[10px]">{language === 'ur' ? 'کل رقم:' : 'Grand Total:'}</span>
-                        <span className="font-mono font-bold text-white">{formatCurrency(inv.grandTotal, language)}</span>
-                      </div>
-                      <div>
-                        <span className="text-slate-500 block text-[10px]">{language === 'ur' ? 'قابل ادائیگی:' : 'Net Payable:'}</span>
-                        <span className="font-mono font-bold text-emerald-400">{formatCurrency(inv.netPayable, language)}</span>
-                      </div>
-                    </div>
-                    {inv.notes && (
-                      <p className="text-[11px] text-slate-500 mt-2 pt-2 border-t border-slate-800">{inv.notes}</p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-            {record.rfq && (
-              <button
-                onClick={() => setActiveTab('invoices_rfq')}
-                className="mt-4 flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-md transition cursor-pointer"
-              >
-                <Award className="w-3.5 h-3.5" />
-                {language === 'ur' ? 'تمام انوائسز / آر ایف کیو دیکھیں' : 'Open All Invoices / RFQs'}
-              </button>
-            )}
-          </div>
         </div>
       )}
+      </div>
     </div>
   );
 };
